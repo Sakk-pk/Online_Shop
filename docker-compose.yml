@@ -1,0 +1,50 @@
+# docker-compose.yml
+# This file tells Docker how to run all our services together.
+# Run with: docker compose up -d
+# Stop with: docker compose down
+
+services:
+
+  # ── Product Database ────────────────────────────────────────────
+  # A MySQL 8.4 database just for the Product Service.
+  # Rule: only product-service is allowed to connect to this database.
+  product-db:
+    image: mysql:8.4
+    container_name: product-db
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}   # read from .env file
+      MYSQL_DATABASE: product_db
+    ports:
+      - "3307:3306"   # host port 3307 → container port 3306
+                      # (3307 avoids conflict if you have local MySQL on 3306)
+    volumes:
+      - product-db-data:/var/lib/mysql              # data persists between restarts
+      - ./backend/product-service/init:/docker-entrypoint-initdb.d  # runs SQL on first start
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-uroot", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s   # check every 10 seconds
+      timeout: 5s     # give it 5 seconds to respond
+      retries: 10     # try 10 times before marking as unhealthy
+
+  # ── Product Service ─────────────────────────────────────────────
+  # Our Node.js Express API. Waits for the database to be healthy first.
+  product-service:
+    build: ./backend/product-service   # build the Docker image from this folder
+    container_name: product-service
+    environment:
+      PORT: 5001
+      DB_HOST: product-db              # Docker service name = hostname inside the network
+      DB_PORT: 3306
+      DB_USER: root
+      DB_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      DB_NAME: product_db
+    ports:
+      - "5001:5001"   # frontend calls http://localhost:5001/api/products
+    depends_on:
+      product-db:
+        condition: service_healthy     # don't start until database is ready
+
+# ── Named volumes ───────────────────────────────────────────────
+# Named volumes persist data even when containers are stopped or deleted.
+volumes:
+  product-db-data:

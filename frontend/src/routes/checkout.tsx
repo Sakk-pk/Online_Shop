@@ -1,0 +1,20 @@
+import { createFileRoute, Link } from '@tanstack/react-router';
+import { useState } from 'react';
+import { ArrowLeft, ArrowRight, Check, ChevronRight, ShoppingBag } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { ProductImage } from '@/components/shop/ProductImage';
+import { OrderSummary } from '@/components/shop/OrderSummary';
+import { useCart } from '@/context/CartContext';
+import { money } from '@/context/cart-model';
+import { placeOrder } from '@/services/orderService';
+export const Route = createFileRoute('/checkout')({ head: () => ({ meta: [{ title: 'Checkout — MiniShop' }, { name: 'description', content: 'Review and place your MiniShop order. A simple checkout for your next everyday shoes.' }, { property: 'og:title', content: 'Checkout — MiniShop' }, { property: 'og:description', content: 'A good pair is just a step away.' }, { property: 'og:type', content: 'website' }, { name: 'twitter:card', content: 'summary_large_image' }] }), component: CheckoutPage });
+function CheckoutPage() {
+ const { items, count, total, clear, ready } = useCart();
+ const [busy, setBusy] = useState(false);
+ const [error, setError] = useState('');
+ const [confirmation, setConfirmation] = useState<{ id: string | null; status: string; total: number } | null>(null);
+ const preview = items.some(item => item.product.preview);
+ async function submit() { if (busy || !ready || !items.length || preview) return; setBusy(true); setError(''); try { const order = await placeOrder(items); setConfirmation({ ...order, total }); clear(); } catch (err) { setError(err instanceof Error && !('isAxiosError' in err) ? err.message : 'We couldn’t place your order. Please check the Order Service connection and try again. Your bag is safe.'); } finally { setBusy(false); } }
+ if (confirmation) return <section className="success-page" aria-live="polite"><div className="success-icon"><Check size={29} /></div><div className="eyebrow justify-center mb-4">THANK YOU FOR SHOPPING SMALL</div><h1>You’re all set.</h1><p>Your order has been placed successfully.<br />Good shoes. Great days ahead.</p><div className="confirmation-details">{confirmation.id && <div><span>Order ID</span><strong>{confirmation.id}</strong></div>}<div><span>Status</span><strong>{confirmation.status}</strong></div><div><span>Order total</span><strong>{money(confirmation.total)}</strong></div></div><Button asChild size="lg"><Link to="/">Back to the collection<ArrowRight /></Link></Button></section>;
+ return <div className="inner-page"><div className="breadcrumb"><Link to="/">Shop all</Link><ChevronRight /><Link to="/cart">Your bag</Link><ChevronRight /><span>Checkout</span></div><div className="page-heading"><h1>The final step.</h1><p>Take one last look at your new favorites.</p></div>{!ready ? <div className="loading-block" /> : !items.length ? <div className="collection-status"><ShoppingBag /><h3>Your bag is empty.</h3><p>Add a pair before placing your order.</p><Button asChild><Link to="/">Back to shopping<ArrowLeft /></Link></Button></div> : <div className="cart-layout"><div><div className="checkout-note"><ShoppingBag size={16} /><span>Your order · {count} {count === 1 ? 'item' : 'items'}</span></div>{items.map(({ product, quantity }) => <article className="cart-item" key={product.id}><div className="cart-item-image"><ProductImage src={product.image} name={product.name} /></div><div><p className="cart-item-name">{product.name}</p><p className="cart-item-unit">Quantity: {quantity} · {money(product.price)} each</p></div><strong className="cart-item-subtotal">{money(product.price * quantity)}</strong></article>)}<Button asChild variant="link" className="cart-continue"><Link to="/cart"><ArrowLeft />Edit your bag</Link></Button>{preview && <p className="error-note">This bag contains sample products. Return to the live store and add products from your Product Service to place a real order.</p>}{error && <p role="alert" className="error-note">{error}</p>}</div><OrderSummary total={total} count={count} checkout busy={busy} disabled={preview || !ready} onSubmit={submit} /></div>}</div>;
+}
