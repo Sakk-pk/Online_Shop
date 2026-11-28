@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import type { Product } from '@/services/productService';
-import { addItem, cartCount, cartTotal, readCart, setQuantity, type CartEntry } from './cart-model';
+import type { Product } from '@/features/products/services/productService';
+import { addItem, cartCount, cartTotal, readCart, setQuantity, type CartEntry } from '../cart-model';
 import { toast } from 'sonner';
 interface CartContextValue { items: CartEntry[]; count: number; total: number; ready: boolean; preview: boolean; setPreview: (preview: boolean) => void; add: (product: Product, quantity?: number) => void; update: (id: string, quantity: number) => void; remove: (id: string) => void; clear: () => void }
 const CartContext = createContext<CartContextValue | null>(null);

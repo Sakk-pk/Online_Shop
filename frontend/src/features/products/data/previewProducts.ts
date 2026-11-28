@@ -4,7 +4,7 @@ import c from '@/assets/shoe-3.asset.json';
 import d from '@/assets/shoe-4.asset.json';
 import e from '@/assets/shoe-5.asset.json';
 import f from '@/assets/shoe-6.asset.json';
-import type { Product } from './productService';
+import type { Product } from '../services/productService';
 // Development collection: opt-in only, never an API fallback, never orderable.
 export const previewProducts: Product[] = [
   { id: 'preview-1', name: 'Court Classic', price: 95, category: 'Lifestyle', image: a.url },

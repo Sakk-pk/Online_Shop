@@ -1,0 +1,67 @@
+name: Product Service CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/product-service/**"
+      - ".github/workflows/product-service-ci.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "backend/product-service/**"
+      - ".github/workflows/product-service-ci.yml"
+
+jobs:
+  test-and-build:
+    name: Test & Build Product Service
+    runs-on: ubuntu-latest
+
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ci_test_password
+          MYSQL_DATABASE: products_test_db
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -uroot -pci_test_password"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+    defaults:
+      run:
+        working-directory: backend/product-service
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/product-service/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma Client
+        run: npx prisma generate
+
+      - name: Run database migrations on test database
+        env:
+          DATABASE_URL: mysql://root:ci_test_password@127.0.0.1:3306/products_test_db
+        run: npx prisma migrate deploy
+
+      - name: Run automated tests
+        env:
+          DATABASE_URL: mysql://root:ci_test_password@127.0.0.1:3306/products_test_db
+        run: npm test
+
+      - name: Build Docker image
+        working-directory: .
+        run: docker build -t product-service:ci ./backend/product-service

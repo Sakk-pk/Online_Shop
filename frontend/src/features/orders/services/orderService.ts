@@ -1,6 +1,6 @@
 import axios from 'axios';
-import type { CartEntry } from '@/context/cart-model';
-import { cartTotal } from '@/context/cart-model';
+import type { CartEntry } from '@/features/cart/cart-model';
+import { cartTotal } from '@/features/cart/cart-model';
 
 export const orderApi = axios.create({ baseURL: import.meta.env['VITE_ORDER_API_URL'] || 'http://localhost:5002/api', timeout: 15000 });
 export function orderPayload(items: CartEntry[]) {

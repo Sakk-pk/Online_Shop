@@ -12,8 +12,8 @@ import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
-import { CartProvider } from "@/context/CartContext";
-import { ShopShell } from "@/components/shop/ShopShell";
+import { CartProvider } from "@/features/cart/context/CartContext";
+import { ShopShell } from "@/components/layout/ShopShell";
 import { Toaster } from "@/components/ui/sonner";
 
 function NotFoundComponent() {

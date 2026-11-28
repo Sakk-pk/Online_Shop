@@ -4,10 +4,10 @@ import { useState } from 'react';
 import { ArrowRight, ArrowUpRight, Search, RefreshCw, Footprints } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { ProductCard } from '@/components/shop/ProductCard';
-import { useCart } from '@/context/CartContext';
-import { productsOptions } from '@/services/productService';
-import { previewProducts } from '@/services/previewProducts';
+import { ProductCard } from '@/features/products/components/ProductCard';
+import { useCart } from '@/features/cart/context/CartContext';
+import { productsOptions } from '@/features/products/services/productService';
+import { previewProducts } from '@/features/products/data/previewProducts';
 import editorial from '@/assets/editorial.asset.json';
 
 export const Route = createFileRoute('/')({

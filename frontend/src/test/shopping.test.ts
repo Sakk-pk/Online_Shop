@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { addItem, setQuantity, cartTotal, cartCount, readCart } from '@/context/cart-model';
-import { normalizeProducts, normalizeProduct, type Product } from '@/services/productService';
-import { orderPayload, orderApi, placeOrder } from '@/services/orderService';
+import { addItem, setQuantity, cartTotal, cartCount, readCart } from '@/features/cart/cart-model';
+import { normalizeProducts, normalizeProduct, type Product } from '@/features/products/services/productService';
+import { orderPayload, orderApi, placeOrder } from '@/features/orders/services/orderService';
 
 const product: Product = { id: '1', name: 'Court Classic', price: 95, image: '/shoe.jpg', description: 'A shoe', category: 'Sneakers' };
 describe('Shopping rules', () => {
