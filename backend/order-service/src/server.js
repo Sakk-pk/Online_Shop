@@ -1,0 +1,30 @@
+require('dotenv').config();
+
+const app = require('./app');
+const prisma = require('./prisma');
+
+const PORT = process.env.PORT || 5002;
+
+async function start() {
+  try {
+    await prisma.$connect();
+    console.log('Connected to MySQL via Prisma.');
+
+    const server = app.listen(PORT, () => {
+      console.log(`Order Service running on http://localhost:${PORT}`);
+    });
+
+    const shutdown = async () => {
+      await prisma.$disconnect();
+      server.close(() => process.exit(0));
+    };
+
+    process.on('SIGINT', shutdown);
+    process.on('SIGTERM', shutdown);
+  } catch (err) {
+    console.error('Failed to start Order Service:', err.message);
+    process.exit(1);
+  }
+}
+
+start();
