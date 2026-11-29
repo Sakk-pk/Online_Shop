@@ -1,0 +1,192 @@
+const request = require('supertest');
+const { execSync } = require('node:child_process');
+const path = require('node:path');
+
+// Point tests at a dedicated test database so production data is never touched.
+if (!process.env.DATABASE_URL || !process.env.DATABASE_URL.includes('test')) {
+  process.env.DATABASE_URL =
+    process.env.TEST_DATABASE_URL ||
+    'mysql://root:DevPass2024@localhost:3308/orders_test_db';
+}
+
+jest.mock('../src/clients/productClient', () => ({
+  getProductById: jest.fn(),
+}));
+
+const { getProductById } = require('../src/clients/productClient');
+const app = require('../src/app');
+const prisma = require('../src/prisma');
+
+beforeAll(async () => {
+  execSync('npx prisma db push --skip-generate', {
+    cwd: path.resolve(__dirname, '..'),
+    env: process.env,
+    stdio: 'pipe',
+  });
+
+  await prisma.$connect();
+  await prisma.orderItem.deleteMany();
+  await prisma.order.deleteMany();
+});
+
+beforeEach(() => {
+  jest.clearAllMocks();
+});
+
+afterAll(async () => {
+  await prisma.orderItem.deleteMany();
+  await prisma.order.deleteMany();
+  await prisma.$disconnect();
+});
+
+describe('Order Service API & Database', () => {
+  describe('Database connectivity & Health check', () => {
+    it('connects to MySQL and executes a raw query', async () => {
+      const result = await prisma.$queryRaw`SELECT 1 AS ok`;
+      expect(Array.isArray(result)).toBe(true);
+      expect(result.length).toBe(1);
+    });
+
+    it('GET /health returns 200 with ok status and connected database', async () => {
+      const res = await request(app).get('/health');
+
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({
+        status: 'ok',
+        service: 'order-service',
+        database: 'connected',
+      });
+    });
+  });
+
+  describe('POST /api/orders', () => {
+    it('creates an order after verifying products with Product Service', async () => {
+      getProductById.mockResolvedValueOnce({
+        id: 1,
+        name: 'Court Classic',
+        price: 95,
+        stockQuantity: 20,
+      });
+
+      const res = await request(app)
+        .post('/api/orders')
+        .send({
+          items: [{ product_id: 1, quantity: 2 }],
+        });
+
+      expect(res.status).toBe(201);
+      expect(getProductById).toHaveBeenCalledWith(1);
+      expect(res.body.order).toBeDefined();
+      expect(res.body.order.status).toBe('confirmed');
+      expect(res.body.order.totalAmount).toBe(190);
+      expect(res.body.order.items).toHaveLength(1);
+      expect(res.body.order.items[0].productName).toBe('Court Classic');
+    });
+
+    it('returns 400 when items array is empty or missing', async () => {
+      const res = await request(app).post('/api/orders').send({ items: [] });
+
+      expect(res.status).toBe(400);
+      expect(res.body).toHaveProperty('error');
+    });
+
+    it('returns 400 when item has invalid quantity', async () => {
+      const res = await request(app)
+        .post('/api/orders')
+        .send({ items: [{ product_id: 1, quantity: 0 }] });
+
+      expect(res.status).toBe(400);
+      expect(res.body).toHaveProperty('error');
+    });
+
+    it('returns 400 when requested quantity exceeds available stock', async () => {
+      getProductById.mockResolvedValueOnce({
+        id: 2,
+        name: 'Pace 01',
+        price: 145,
+        stockQuantity: 1,
+      });
+
+      const res = await request(app)
+        .post('/api/orders')
+        .send({ items: [{ product_id: 2, quantity: 5 }] });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error).toContain('Insufficient stock');
+    });
+
+    it('returns 503 when Product Service is unreachable', async () => {
+      const err = new Error('Unable to reach Product Service to verify product details.');
+      err.statusCode = 503;
+      getProductById.mockRejectedValueOnce(err);
+
+      const res = await request(app)
+        .post('/api/orders')
+        .send({ items: [{ product_id: 1, quantity: 1 }] });
+
+      expect(res.status).toBe(503);
+      expect(res.body).toHaveProperty('error');
+    });
+  });
+
+  describe('GET /api/orders & GET /api/orders/:id', () => {
+    it('retrieves paginated orders', async () => {
+      const res = await request(app).get('/api/orders?page=1&limit=10');
+
+      expect(res.status).toBe(200);
+      expect(Array.isArray(res.body.orders)).toBe(true);
+      expect(res.body.orders.length).toBeGreaterThanOrEqual(1);
+      expect(res.body.pagination.page).toBe(1);
+    });
+
+    it('returns 400 for invalid pagination parameters', async () => {
+      const res = await request(app).get('/api/orders?page=0');
+
+      expect(res.status).toBe(400);
+      expect(res.body).toHaveProperty('error');
+    });
+
+    it('retrieves a single order by ID', async () => {
+      const listRes = await request(app).get('/api/orders');
+      const orderId = listRes.body.orders[0].id;
+
+      const res = await request(app).get(`/api/orders/${orderId}`);
+
+      expect(res.status).toBe(200);
+      expect(res.body.order.id).toBe(orderId);
+    });
+
+    it('returns 404 when order is not found', async () => {
+      const res = await request(app).get('/api/orders/999999');
+
+      expect(res.status).toBe(404);
+      expect(res.body).toEqual({ error: 'Order not found.' });
+    });
+  });
+
+  describe('PATCH /api/orders/:id/status', () => {
+    it('updates an order status', async () => {
+      const listRes = await request(app).get('/api/orders');
+      const orderId = listRes.body.orders[0].id;
+
+      const res = await request(app)
+        .patch(`/api/orders/${orderId}/status`)
+        .send({ status: 'shipped' });
+
+      expect(res.status).toBe(200);
+      expect(res.body.order.status).toBe('shipped');
+    });
+
+    it('returns 400 for invalid status value', async () => {
+      const listRes = await request(app).get('/api/orders');
+      const orderId = listRes.body.orders[0].id;
+
+      const res = await request(app)
+        .patch(`/api/orders/${orderId}/status`)
+        .send({ status: 'unknown_status' });
+
+      expect(res.status).toBe(400);
+      expect(res.body).toHaveProperty('error');
+    });
+  });
+});

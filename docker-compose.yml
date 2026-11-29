@@ -34,5 +34,44 @@ services:
       timeout: 5s
       retries: 5
 
+  order-db:
+    image: mysql:8.4
+    container_name: order-db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: orders_db
+    ports:
+      - "3308:3306"
+    volumes:
+      - order-db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-uroot", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  order-service:
+    build: ./backend/order-service
+    container_name: order-service
+    restart: unless-stopped
+    environment:
+      PORT: 5002
+      DATABASE_URL: mysql://root:${MYSQL_ROOT_PASSWORD}@order-db:3306/orders_db
+      PRODUCT_SERVICE_URL: http://product-service:5001
+    ports:
+      - "5002:5002"
+    depends_on:
+      order-db:
+        condition: service_healthy
+      product-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:5002/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
 volumes:
   product-db-data:
+  order-db-data:
