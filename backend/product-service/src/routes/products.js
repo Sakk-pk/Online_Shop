@@ -1,109 +1,146 @@
-// products.js — all the route handlers for /api/products
-// A "route handler" is the function that runs when a specific URL is called.
-
 const express = require('express');
-const router  = express.Router();
-const pool    = require('../database');
+const prisma = require('../prisma');
 
-// ── GET /api/products ─────────────────────────────────────────────
-// Returns a list of all products in the database.
-router.get('/', async (req, res) => {
-  try {
-    const [rows] = await pool.query(
-      'SELECT * FROM products ORDER BY created_at DESC'
-    );
-    res.json({ products: rows });
-  } catch (err) {
-    console.error('Error fetching products:', err.message);
-    res.status(500).json({ error: 'Could not fetch products.' });
+const router = express.Router();
+
+function formatProduct(product) {
+  return {
+    id: product.id,
+    name: product.name,
+    description: product.description,
+    price: Number(product.price),
+    category: product.category,
+    imageUrl: product.imageUrl,
+    stockQuantity: product.stockQuantity,
+    createdAt: product.createdAt,
+    updatedAt: product.updatedAt,
+  };
+}
+
+function parsePositiveInt(value, defaultValue) {
+  if (value === undefined) return defaultValue;
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < 1) {
+    return null;
   }
-});
+  return parsed;
+}
 
-// ── GET /api/products/:id ─────────────────────────────────────────
-// Returns one product by its ID.
-router.get('/:id', async (req, res) => {
+// GET /api/products/search?q=shoes
+// Registered before /:id so "search" is not treated as an ID.
+router.get('/search', async (req, res, next) => {
   try {
-    const [rows] = await pool.query(
-      'SELECT * FROM products WHERE id = ?',
-      [req.params.id]
-    );
-    if (rows.length === 0) {
-      return res.status(404).json({ error: 'Product not found.' });
+    const rawQuery = req.query.q;
+    if (typeof rawQuery !== 'string' || rawQuery.trim().length === 0) {
+      return res.status(400).json({
+        error: 'Query parameter "q" is required and cannot be empty.',
+      });
     }
-    res.json({ product: rows[0] });
-  } catch (err) {
-    console.error('Error fetching product:', err.message);
-    res.status(500).json({ error: 'Could not fetch product.' });
-  }
-});
 
-// ── POST /api/products ────────────────────────────────────────────
-// Creates a new product. Send JSON body with name, price, etc.
-router.post('/', async (req, res) => {
-  const { name, price, description, category, image, stock } = req.body;
+    const q = rawQuery.trim();
+    const products = await prisma.product.findMany({
+      where: {
+        name: {
+          contains: q,
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
 
-  if (!name || price === undefined) {
-    return res.status(400).json({ error: 'name and price are required.' });
-  }
-
-  try {
-    const [result] = await pool.query(
-      `INSERT INTO products (name, price, description, category, image, stock)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-      [name, price, description || '', category || 'Sneakers', image || '', stock || 0]
-    );
-    res.status(201).json({
-      message: 'Product created.',
-      product: { id: result.insertId, name, price, description, category, image, stock }
+    res.json({
+      products: products.map(formatProduct),
+      query: q,
+      count: products.length,
     });
   } catch (err) {
-    console.error('Error creating product:', err.message);
-    res.status(500).json({ error: 'Could not create product.' });
+    next(err);
   }
 });
 
-// ── PUT /api/products/:id ─────────────────────────────────────────
-// Updates an existing product. Send only the fields you want to change.
-router.put('/:id', async (req, res) => {
-  const { name, price, description, category, image, stock } = req.body;
-
+// GET /api/products/category/:category
+// Registered before /:id so "category" is not treated as an ID.
+router.get('/category/:category', async (req, res, next) => {
   try {
-    const [result] = await pool.query(
-      `UPDATE products
-          SET name = COALESCE(?, name),
-              price = COALESCE(?, price),
-              description = COALESCE(?, description),
-              category = COALESCE(?, category),
-              image = COALESCE(?, image),
-              stock = COALESCE(?, stock)
-        WHERE id = ?`,
-      [name, price, description, category, image, stock, req.params.id]
-    );
-    if (result.affectedRows === 0) {
-      return res.status(404).json({ error: 'Product not found.' });
+    const category = req.params.category.trim();
+    if (!category) {
+      return res.status(400).json({ error: 'Category parameter is required.' });
     }
-    res.json({ message: 'Product updated.' });
+
+    const products = await prisma.product.findMany({
+      where: {
+        category: {
+          equals: category,
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    res.json({
+      products: products.map(formatProduct),
+      category,
+      count: products.length,
+    });
   } catch (err) {
-    console.error('Error updating product:', err.message);
-    res.status(500).json({ error: 'Could not update product.' });
+    next(err);
   }
 });
 
-// ── DELETE /api/products/:id ──────────────────────────────────────
-// Deletes a product by its ID.
-router.delete('/:id', async (req, res) => {
+// GET /api/products?page=1&limit=20
+router.get('/', async (req, res, next) => {
   try {
-    const [result] = await pool.query(
-      'DELETE FROM products WHERE id = ?',
-      [req.params.id]
-    );
-    if (result.affectedRows === 0) {
+    const page = parsePositiveInt(req.query.page, 1);
+    const limit = parsePositiveInt(req.query.limit, 20);
+
+    if (page === null || limit === null || limit > 100) {
+      return res.status(400).json({
+        error: 'Invalid pagination parameters. "page" must be >= 1 and "limit" must be between 1 and 100.',
+      });
+    }
+
+    const skip = (page - 1) * limit;
+
+    const [products, total] = await Promise.all([
+      prisma.product.findMany({
+        skip,
+        take: limit,
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.product.count(),
+    ]);
+
+    res.json({
+      products: products.map(formatProduct),
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit),
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// GET /api/products/:id
+router.get('/:id', async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id < 1) {
+      return res.status(400).json({ error: 'Product ID must be a positive integer.' });
+    }
+
+    const product = await prisma.product.findUnique({
+      where: { id },
+    });
+
+    if (!product) {
       return res.status(404).json({ error: 'Product not found.' });
     }
-    res.json({ message: 'Product deleted.' });
+
+    res.json({ product: formatProduct(product) });
   } catch (err) {
-    console.error('Error deleting product:', err.message);
-    res.status(500).json({ error: 'Could not delete product.' });
+    next(err);
   }
 });
 

@@ -1,4 +1,4 @@
-import type { Product } from '@/services/productService';
+import type { Product } from '@/features/products/services/productService';
 export interface CartEntry { product: Product; quantity: number }
 export const money = (value: number) => new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(value);
 export const cartTotal = (items: CartEntry[]) => Math.round(items.reduce((sum, item) => sum + item.product.price * item.quantity, 0) * 100) / 100;

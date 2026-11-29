@@ -3,12 +3,12 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { ArrowLeft, ChevronRight, ShoppingBag } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { QuantitySelector } from '@/components/shop/QuantitySelector';
-import { ProductImage } from '@/components/shop/ProductImage';
-import { useCart } from '@/context/CartContext';
-import { money } from '@/context/cart-model';
-import { productOptions } from '@/services/productService';
-import { previewProducts } from '@/services/previewProducts';
+import { QuantitySelector } from '@/features/cart/components/QuantitySelector';
+import { ProductImage } from '@/features/products/components/ProductImage';
+import { useCart } from '@/features/cart/context/CartContext';
+import { money } from '@/features/cart/cart-model';
+import { productOptions } from '@/features/products/services/productService';
+import { previewProducts } from '@/features/products/data/previewProducts';
 export const Route = createFileRoute('/products/$id')({
  head: ({ params }) => ({ meta: [{ title: `Shoe ${params.id} — MiniShop` }, { name: 'description', content: 'Take a closer look at your next everyday pair. Explore product details and add your favorite shoes to your MiniShop bag.' }, { property: 'og:title', content: `Shoe ${params.id} — MiniShop` }, { property: 'og:description', content: 'Your next everyday pair, down to the details.' }, { property: 'og:type', content: 'website' }, { name: 'twitter:card', content: 'summary_large_image' }] }),
  component: ProductPage,

@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router';
 import { ArrowUpRight, ShoppingBag } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { useCart } from '@/context/CartContext';
+import { useCart } from '@/features/cart/context/CartContext';
 import type { ReactNode } from 'react';
 export function ShopShell({ children }: { children: ReactNode }) {
   const { count } = useCart();

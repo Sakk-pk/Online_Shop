@@ -1,11 +1,11 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { ArrowLeft, ChevronRight, ShoppingBag, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { QuantitySelector } from '@/components/shop/QuantitySelector';
-import { ProductImage } from '@/components/shop/ProductImage';
-import { OrderSummary } from '@/components/shop/OrderSummary';
-import { useCart } from '@/context/CartContext';
-import { money } from '@/context/cart-model';
+import { QuantitySelector } from '@/features/cart/components/QuantitySelector';
+import { ProductImage } from '@/features/products/components/ProductImage';
+import { OrderSummary } from '@/features/orders/components/OrderSummary';
+import { useCart } from '@/features/cart/context/CartContext';
+import { money } from '@/features/cart/cart-model';
 export const Route = createFileRoute('/cart')({ head: () => ({ meta: [{ title: 'Your bag — MiniShop' }, { name: 'description', content: 'Review your MiniShop bag, adjust quantities, and get ready for your next everyday pair.' }, { property: 'og:title', content: 'Your bag — MiniShop' }, { property: 'og:description', content: 'Your favorite shoes, all in one place.' }, { property: 'og:type', content: 'website' }, { name: 'twitter:card', content: 'summary_large_image' }] }), component: CartPage });
 function CartPage() {
  const { items, total, count, update, remove, ready } = useCart();
