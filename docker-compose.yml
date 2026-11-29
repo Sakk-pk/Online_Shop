@@ -72,6 +72,45 @@ services:
       timeout: 5s
       retries: 5
 
+  payment-db:
+    image: mysql:8.4
+    container_name: payment-db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: payments_db
+    ports:
+      - "3309:3306"
+    volumes:
+      - payment-db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-uroot", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  payment-service:
+    build: ./backend/payment-service
+    container_name: payment-service
+    restart: unless-stopped
+    environment:
+      PORT: 5003
+      DATABASE_URL: mysql://root:${MYSQL_ROOT_PASSWORD}@payment-db:3306/payments_db
+      ORDER_SERVICE_URL: http://order-service:5002
+    ports:
+      - "5003:5003"
+    depends_on:
+      payment-db:
+        condition: service_healthy
+      order-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:5003/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
 volumes:
   product-db-data:
   order-db-data:
+  payment-db-data:
