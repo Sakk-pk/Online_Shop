@@ -10,11 +10,14 @@ datasource db {
 
 model Order {
   id          Int         @id @default(autoincrement())
+  userId      Int
   status      String      @default("pending") @db.VarChar(50)
   totalAmount Decimal     @db.Decimal(10, 2)
   items       OrderItem[]
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
+
+  @@index([userId])
 
   @@map("orders")
 }

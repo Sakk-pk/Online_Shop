@@ -13,6 +13,7 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { CartProvider } from "@/features/cart/context/CartContext";
+import { AuthProvider } from "@/features/auth/context/AuthContext";
 import { ShopShell } from "@/components/layout/ShopShell";
 import { Toaster } from "@/components/ui/sonner";
 
@@ -128,10 +129,12 @@ function RootComponent() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <CartProvider>
-        <ShopShell><Outlet /></ShopShell>
-        <Toaster />
-      </CartProvider>
+      <AuthProvider>
+        <CartProvider>
+          <ShopShell><Outlet /></ShopShell>
+          <Toaster />
+        </CartProvider>
+      </AuthProvider>
     </QueryClientProvider>
   );
 }

@@ -2,6 +2,7 @@ const crypto = require('node:crypto');
 const express = require('express');
 const prisma = require('../prisma');
 const { getOrderById } = require('../clients/orderClient');
+const { authenticateToken } = require('../middleware/auth');
 
 const router = express.Router();
 
@@ -10,6 +11,7 @@ const ALLOWED_METHODS = ['card', 'cash', 'bank_transfer'];
 function formatPayment(payment) {
   return {
     id: payment.id,
+    userId: payment.userId,
     orderId: payment.orderId,
     amount: Number(payment.amount),
     currency: payment.currency,
@@ -20,6 +22,47 @@ function formatPayment(payment) {
     updatedAt: payment.updatedAt,
   };
 }
+
+// GET /api/payments/me?page=1&limit=20
+// Returns only the authenticated user's payments.
+router.get('/me', authenticateToken, async (req, res, next) => {
+  try {
+    const page = parsePositiveInt(req.query.page, 1);
+    const limit = parsePositiveInt(req.query.limit, 20);
+
+    if (page === null || limit === null || limit > 100) {
+      return res.status(400).json({
+        error:
+          'Invalid pagination parameters. "page" must be >= 1 and "limit" must be between 1 and 100.',
+      });
+    }
+
+    const userId = Number(req.user.userId);
+    const skip = (page - 1) * limit;
+
+    const [payments, total] = await Promise.all([
+      prisma.payment.findMany({
+        where: { userId },
+        skip,
+        take: limit,
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.payment.count({ where: { userId } }),
+    ]);
+
+    res.json({
+      payments: payments.map(formatPayment),
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit),
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
 
 function parsePositiveInt(value, defaultValue) {
   if (value === undefined) return defaultValue;
@@ -120,7 +163,7 @@ router.get('/:id', async (req, res, next) => {
 
 // POST /api/payments
 // Verifies the order against Order Service before recording payment.
-router.post('/', async (req, res, next) => {
+router.post('/', authenticateToken, async (req, res, next) => {
   try {
     const rawOrderId = req.body.order_id ?? req.body.orderId;
     const orderId = Number(rawOrderId);
@@ -140,6 +183,14 @@ router.post('/', async (req, res, next) => {
     }
 
     const order = await getOrderById(orderId);
+    const userId = Number(req.user.userId);
+
+    if (Number(order.userId) !== userId) {
+      return res.status(403).json({
+        error: 'You are not allowed to pay for an order that belongs to another account.',
+      });
+    }
+
     const amount = Number(order.totalAmount);
 
     if (!Number.isFinite(amount) || amount <= 0) {
@@ -152,6 +203,7 @@ router.post('/', async (req, res, next) => {
 
     const payment = await prisma.payment.create({
       data: {
+        userId,
         orderId,
         amount,
         currency,
