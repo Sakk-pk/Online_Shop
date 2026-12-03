@@ -1,6 +1,7 @@
 const request = require('supertest');
 const { execSync } = require('node:child_process');
 const path = require('node:path');
+const jwt = require('jsonwebtoken');
 
 // Point tests at a dedicated test database so production data is never touched.
 if (!process.env.DATABASE_URL || !process.env.DATABASE_URL.includes('test')) {
@@ -16,6 +17,12 @@ jest.mock('../src/clients/productClient', () => ({
 const { getProductById } = require('../src/clients/productClient');
 const app = require('../src/app');
 const prisma = require('../src/prisma');
+
+const authToken = jwt.sign(
+  { userId: 101, email: 'orders-test@example.com' },
+  process.env.JWT_SECRET || 'DevJwtSecret2024',
+  { expiresIn: '24h' }
+);
 
 beforeAll(async () => {
   execSync('npx prisma db push --skip-generate', {
@@ -70,6 +77,7 @@ describe('Order Service API & Database', () => {
 
       const res = await request(app)
         .post('/api/orders')
+        .set('Authorization', `Bearer ${authToken}`)
         .send({
           items: [{ product_id: 1, quantity: 2 }],
         });
@@ -84,7 +92,10 @@ describe('Order Service API & Database', () => {
     });
 
     it('returns 400 when items array is empty or missing', async () => {
-      const res = await request(app).post('/api/orders').send({ items: [] });
+      const res = await request(app)
+        .post('/api/orders')
+        .set('Authorization', `Bearer ${authToken}`)
+        .send({ items: [] });
 
       expect(res.status).toBe(400);
       expect(res.body).toHaveProperty('error');
@@ -93,6 +104,7 @@ describe('Order Service API & Database', () => {
     it('returns 400 when item has invalid quantity', async () => {
       const res = await request(app)
         .post('/api/orders')
+        .set('Authorization', `Bearer ${authToken}`)
         .send({ items: [{ product_id: 1, quantity: 0 }] });
 
       expect(res.status).toBe(400);
@@ -109,6 +121,7 @@ describe('Order Service API & Database', () => {
 
       const res = await request(app)
         .post('/api/orders')
+        .set('Authorization', `Bearer ${authToken}`)
         .send({ items: [{ product_id: 2, quantity: 5 }] });
 
       expect(res.status).toBe(400);
@@ -122,6 +135,7 @@ describe('Order Service API & Database', () => {
 
       const res = await request(app)
         .post('/api/orders')
+        .set('Authorization', `Bearer ${authToken}`)
         .send({ items: [{ product_id: 1, quantity: 1 }] });
 
       expect(res.status).toBe(503);

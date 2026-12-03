@@ -35,13 +35,13 @@ describe('Shopping rules', () => {
   it('rejects an empty checkout', () => { expect(() => orderPayload([])).toThrow('Your bag is empty'); });
   it('reads the returned order ID and status', async () => {
     const request = vi.spyOn(orderApi, 'post').mockResolvedValueOnce({ data: { order: { order_id: 42, status: 'pending' } } });
-    expect(await placeOrder([{ product, quantity: 1 }])).toEqual({ id: '42', status: 'pending' });
-    expect(request).toHaveBeenCalledWith('/orders', { items: [{ product_id: '1', quantity: 1, price: 95 }], total_amount: 95 });
+    expect(await placeOrder([{ product, quantity: 1 }], 'test-token')).toEqual({ id: '42', status: 'pending' });
+    expect(request).toHaveBeenCalledWith('/orders', { items: [{ product_id: '1', quantity: 1, price: 95 }], total_amount: 95 }, { headers: { Authorization: 'Bearer test-token' } });
     request.mockRestore();
   });
   it('does not accept explicit order failure as confirmation', async () => {
     const request = vi.spyOn(orderApi, 'post').mockResolvedValueOnce({ data: { success: false, message: 'Failed' } });
-    await expect(placeOrder([{ product, quantity: 1 }])).rejects.toThrow('not confirmed');
+    await expect(placeOrder([{ product, quantity: 1 }], 'test-token')).rejects.toThrow('not confirmed');
     request.mockRestore();
   });
 });

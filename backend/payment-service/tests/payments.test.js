@@ -1,6 +1,7 @@
 const request = require('supertest');
 const { execSync } = require('node:child_process');
 const path = require('node:path');
+const jwt = require('jsonwebtoken');
 
 // Point tests at a dedicated test database so production data is never touched.
 if (!process.env.DATABASE_URL || !process.env.DATABASE_URL.includes('test')) {
@@ -16,6 +17,12 @@ jest.mock('../src/clients/orderClient', () => ({
 const { getOrderById } = require('../src/clients/orderClient');
 const app = require('../src/app');
 const prisma = require('../src/prisma');
+
+const authToken = jwt.sign(
+  { userId: 101, email: 'payments-test@example.com' },
+  process.env.JWT_SECRET || 'DevJwtSecret2024',
+  { expiresIn: '24h' }
+);
 
 beforeAll(async () => {
   execSync('npx prisma db push --skip-generate', {
@@ -61,12 +68,14 @@ describe('Payment Service API & Database', () => {
     it('records a payment after verifying order with Order Service', async () => {
       getOrderById.mockResolvedValueOnce({
         id: 1,
+        userId: 101,
         status: 'confirmed',
         totalAmount: 190,
       });
 
       const res = await request(app)
         .post('/api/payments')
+        .set('Authorization', `Bearer ${authToken}`)
         .send({ order_id: 1, method: 'card', currency: 'USD' });
 
       expect(res.status).toBe(201);
@@ -79,7 +88,10 @@ describe('Payment Service API & Database', () => {
     });
 
     it('returns 400 when order_id is missing or invalid', async () => {
-      const res = await request(app).post('/api/payments').send({ method: 'card' });
+      const res = await request(app)
+        .post('/api/payments')
+        .set('Authorization', `Bearer ${authToken}`)
+        .send({ method: 'card' });
 
       expect(res.status).toBe(400);
       expect(res.body).toHaveProperty('error');
@@ -88,6 +100,7 @@ describe('Payment Service API & Database', () => {
     it('returns 400 for unsupported payment method', async () => {
       const res = await request(app)
         .post('/api/payments')
+        .set('Authorization', `Bearer ${authToken}`)
         .send({ order_id: 1, method: 'crypto' });
 
       expect(res.status).toBe(400);
@@ -101,6 +114,7 @@ describe('Payment Service API & Database', () => {
 
       const res = await request(app)
         .post('/api/payments')
+        .set('Authorization', `Bearer ${authToken}`)
         .send({ order_id: 999, method: 'card' });
 
       expect(res.status).toBe(404);
@@ -114,6 +128,7 @@ describe('Payment Service API & Database', () => {
 
       const res = await request(app)
         .post('/api/payments')
+        .set('Authorization', `Bearer ${authToken}`)
         .send({ order_id: 1, method: 'card' });
 
       expect(res.status).toBe(503);

@@ -1,6 +1,7 @@
 const express = require('express');
 const prisma = require('../prisma');
 const { getProductById } = require('../clients/productClient');
+const { authenticateToken } = require('../middleware/auth');
 
 const router = express.Router();
 
@@ -16,6 +17,7 @@ function formatOrder(order) {
   return {
     id: order.id,
     order_id: order.id,
+    userId: order.userId,
     status: order.status,
     totalAmount: Number(order.totalAmount),
     items: (order.items || []).map((item) => ({
@@ -29,6 +31,48 @@ function formatOrder(order) {
     updatedAt: order.updatedAt,
   };
 }
+
+// GET /api/orders/me?page=1&limit=20
+// Returns only the authenticated user's orders.
+router.get('/me', authenticateToken, async (req, res, next) => {
+  try {
+    const page = parsePositiveInt(req.query.page, 1);
+    const limit = parsePositiveInt(req.query.limit, 20);
+
+    if (page === null || limit === null || limit > 100) {
+      return res.status(400).json({
+        error:
+          'Invalid pagination parameters. "page" must be >= 1 and "limit" must be between 1 and 100.',
+      });
+    }
+
+    const userId = Number(req.user.userId);
+    const skip = (page - 1) * limit;
+
+    const [orders, total] = await Promise.all([
+      prisma.order.findMany({
+        where: { userId },
+        skip,
+        take: limit,
+        include: { items: true },
+        orderBy: { createdAt: 'desc' },
+      }),
+      prisma.order.count({ where: { userId } }),
+    ]);
+
+    res.json({
+      orders: orders.map(formatOrder),
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit),
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
 
 function parsePositiveInt(value, defaultValue) {
   if (value === undefined) return defaultValue;
@@ -105,9 +149,10 @@ router.get('/:id', async (req, res, next) => {
 
 // POST /api/orders
 // Validates items against Product Service before saving the order.
-router.post('/', async (req, res, next) => {
+router.post('/', authenticateToken, async (req, res, next) => {
   try {
     const { items } = req.body;
+    const userId = Number(req.user.userId);
 
     if (!Array.isArray(items) || items.length === 0) {
       return res
@@ -160,6 +205,7 @@ router.post('/', async (req, res, next) => {
 
     const order = await prisma.order.create({
       data: {
+        userId,
         status: 'confirmed',
         totalAmount,
         items: {
