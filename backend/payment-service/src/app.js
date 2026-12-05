@@ -2,11 +2,15 @@ const express = require('express');
 const cors = require('cors');
 const prisma = require('./prisma');
 const paymentRoutes = require('./routes/payments');
+const { createMetricsMiddleware, metricsHandler } = require('./metrics');
 
 const app = express();
 
 app.use(cors());
 app.use(express.json());
+app.use(createMetricsMiddleware('payment-service'));
+
+app.get('/metrics', metricsHandler);
 
 // Health check verifies both Express and MySQL connectivity
 app.get('/health', async (req, res) => {

@@ -1,0 +1,8 @@
+node_modules
+dist
+.output
+.nitro
+.wrangler
+.vinxi
+.env
+*.local
