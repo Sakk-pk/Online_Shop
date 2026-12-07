@@ -131,14 +131,20 @@ router.get('/profile', authenticateToken, async (req, res, next) => {
   }
 });
 
-// GET /api/users/:id
-router.get('/:id', async (req, res, next) => {
+// GET /api/users/:id (protected, own account only)
+router.get('/:id', authenticateToken, async (req, res, next) => {
   try {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id < 1) {
       return res
         .status(400)
         .json({ error: 'User ID must be a positive integer.' });
+    }
+
+    if (id !== Number(req.user.userId)) {
+      return res
+        .status(403)
+        .json({ error: 'You are not authorized to access this user.' });
     }
 
     const user = await prisma.user.findUnique({

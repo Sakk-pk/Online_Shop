@@ -11,7 +11,7 @@ datasource db {
 model Payment {
   id             Int      @id @default(autoincrement())
   userId         Int
-  orderId        Int
+  orderId        Int      @unique
   amount         Decimal  @db.Decimal(10, 2)
   currency       String   @default("USD") @db.VarChar(10)
   method         String   @default("card") @db.VarChar(50)

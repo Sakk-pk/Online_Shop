@@ -1,12 +1,12 @@
 const express = require('express');
-const cors = require('cors');
 const prisma = require('./prisma');
 const userRoutes = require('./routes/users');
 const { createMetricsMiddleware, metricsHandler } = require('./metrics');
+const { createCorsMiddleware } = require('./config/cors');
 
 const app = express();
 
-app.use(cors());
+app.use(createCorsMiddleware());
 app.use(express.json());
 app.use(createMetricsMiddleware('user-service'));
 

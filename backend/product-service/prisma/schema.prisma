@@ -21,3 +21,26 @@ model Product {
 
   @@map("products")
 }
+
+model StockDeduction {
+  id        Int                  @id @default(autoincrement())
+  orderId   Int                  @unique
+  status    String               @default("deducted") @db.VarChar(50)
+  items     StockDeductionItem[]
+  createdAt DateTime             @default(now())
+  updatedAt DateTime             @updatedAt
+
+  @@map("stock_deductions")
+}
+
+model StockDeductionItem {
+  id          Int            @id @default(autoincrement())
+  deductionId Int
+  productId   Int
+  quantity    Int
+  deduction   StockDeduction @relation(fields: [deductionId], references: [id], onDelete: Cascade)
+
+  @@unique([deductionId, productId])
+  @@index([productId])
+  @@map("stock_deduction_items")
+}

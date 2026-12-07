@@ -1,12 +1,175 @@
 const crypto = require('node:crypto');
 const express = require('express');
 const prisma = require('../prisma');
-const { getOrderById } = require('../clients/orderClient');
+const { getOrderById, updateOrderStatus } = require('../clients/orderClient');
 const { authenticateToken } = require('../middleware/auth');
 
 const router = express.Router();
 
 const ALLOWED_METHODS = ['card', 'cash', 'bank_transfer'];
+const DUPLICATE_PAYMENT_ERROR =
+  'Payment has already been completed for this order.';
+const PAYMENT_IN_PROGRESS_ERROR =
+  'A payment is already being processed for this order.';
+
+function generateTransactionRef() {
+  return `TXN-${Date.now()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+}
+
+async function claimOrReconcilePayment({
+  order,
+  userId,
+  orderId,
+  amount,
+  currency,
+  method,
+}) {
+  const existingPayment = await prisma.payment.findUnique({
+    where: { orderId },
+  });
+
+  if (existingPayment) {
+    if (existingPayment.status === 'paid') {
+      return { status: 409, error: DUPLICATE_PAYMENT_ERROR };
+    }
+
+    if (existingPayment.status === 'pending') {
+      if (order.status === 'confirmed') {
+        const reconciled = await prisma.payment.updateMany({
+          where: { id: existingPayment.id, status: 'pending' },
+          data: { status: 'paid' },
+        });
+        if (reconciled.count === 0) {
+          return { status: 409, error: DUPLICATE_PAYMENT_ERROR };
+        }
+        const paidPayment = await prisma.payment.findUnique({
+          where: { id: existingPayment.id },
+        });
+        return { reconciledPayment: paidPayment };
+      }
+
+      if (order.status === 'cancelled') {
+        await prisma.payment.updateMany({
+          where: { id: existingPayment.id, status: 'pending' },
+          data: { status: 'failed' },
+        });
+        return {
+          status: 409,
+          error: `Cannot pay for an order with status "${order.status}".`,
+        };
+      }
+
+      return { status: 409, error: PAYMENT_IN_PROGRESS_ERROR };
+    }
+
+    if (existingPayment.status === 'failed') {
+      if (order.status !== 'pending') {
+        return {
+          status: 409,
+          error: `Cannot pay for an order with status "${order.status}".`,
+        };
+      }
+
+      const claimed = await prisma.payment.updateMany({
+        where: { id: existingPayment.id, status: 'failed' },
+        data: {
+          amount,
+          currency,
+          method,
+          status: 'pending',
+          transactionRef: generateTransactionRef(),
+        },
+      });
+      if (claimed.count === 0) {
+        return { status: 409, error: PAYMENT_IN_PROGRESS_ERROR };
+      }
+
+      const payment = await prisma.payment.findUnique({
+        where: { id: existingPayment.id },
+      });
+      return { claimedPayment: payment };
+    }
+
+    return { status: 409, error: DUPLICATE_PAYMENT_ERROR };
+  }
+
+  if (order.status !== 'pending') {
+    return {
+      status: 409,
+      error: `Cannot pay for an order with status "${order.status}".`,
+    };
+  }
+
+  try {
+    const payment = await prisma.payment.create({
+      data: {
+        userId,
+        orderId,
+        amount,
+        currency,
+        method,
+        status: 'pending',
+        transactionRef: generateTransactionRef(),
+      },
+    });
+    return { claimedPayment: payment };
+  } catch (createErr) {
+    if (createErr.code === 'P2002') {
+      return { status: 409, error: PAYMENT_IN_PROGRESS_ERROR };
+    }
+    throw createErr;
+  }
+}
+
+async function confirmOrderWithReconciliation({
+  orderId,
+  authHeader,
+  claimedPayment,
+}) {
+  try {
+    const confirmedOrder = await updateOrderStatus(orderId, 'confirmed');
+    return { confirmedOrder };
+  } catch (confirmErr) {
+    let latestOrder = null;
+    try {
+      latestOrder = await getOrderById(orderId, authHeader);
+    } catch {
+      latestOrder = null;
+    }
+
+    if (latestOrder && latestOrder.status === 'confirmed') {
+      return { confirmedOrder: latestOrder };
+    }
+
+    if (latestOrder && latestOrder.status === 'pending') {
+      await prisma.payment.updateMany({
+        where: { id: claimedPayment.id, status: 'pending' },
+        data: { status: 'failed' },
+      });
+      return {
+        errorStatus: confirmErr.statusCode || 503,
+        errorMessage: confirmErr.message,
+      };
+    }
+
+    if (latestOrder) {
+      await prisma.payment.updateMany({
+        where: { id: claimedPayment.id, status: 'pending' },
+        data: { status: 'failed' },
+      });
+      return {
+        errorStatus: 409,
+        errorMessage: `Cannot pay for an order with status "${latestOrder.status}".`,
+      };
+    }
+
+    return {
+      errorStatus: 503,
+      errorMessage:
+        'Unable to verify order confirmation status. Please retry shortly.',
+    };
+  }
+}
 
 function formatPayment(payment) {
   return {
@@ -208,25 +371,53 @@ router.post('/', authenticateToken, async (req, res, next) => {
         .json({ error: 'Order total amount must be greater than zero.' });
     }
 
-    const transactionRef = `TXN-${Date.now()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+    const claimResult = await claimOrReconcilePayment({
+      order,
+      userId,
+      orderId,
+      amount,
+      currency,
+      method,
+    });
 
-    const payment = await prisma.payment.create({
-      data: {
-        userId,
-        orderId,
-        amount,
-        currency,
-        method,
-        status: 'paid',
-        transactionRef,
-      },
+    if (claimResult.error) {
+      return res.status(claimResult.status).json({ error: claimResult.error });
+    }
+
+    if (claimResult.reconciledPayment) {
+      return res.status(200).json({
+        message: 'Payment processed successfully.',
+        payment: formatPayment(claimResult.reconciledPayment),
+        orderStatus: 'confirmed',
+      });
+    }
+
+    const confirmResult = await confirmOrderWithReconciliation({
+      orderId,
+      authHeader: req.headers.authorization,
+      claimedPayment: claimResult.claimedPayment,
+    });
+
+    if (confirmResult.errorStatus) {
+      return res
+        .status(confirmResult.errorStatus)
+        .json({ error: confirmResult.errorMessage });
+    }
+
+    const paidPayment = await prisma.payment.update({
+      where: { id: claimResult.claimedPayment.id },
+      data: { status: 'paid' },
     });
 
     res.status(201).json({
       message: 'Payment processed successfully.',
-      payment: formatPayment(payment),
+      payment: formatPayment(paidPayment),
+      orderStatus: confirmResult.confirmedOrder.status || 'confirmed',
     });
   } catch (err) {
+    if (err.code === 'P2002') {
+      return res.status(409).json({ error: DUPLICATE_PAYMENT_ERROR });
+    }
     if (err.statusCode) {
       return res.status(err.statusCode).json({ error: err.message });
     }

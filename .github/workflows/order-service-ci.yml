@@ -61,6 +61,7 @@ jobs:
         env:
           DATABASE_URL: mysql://root:ci_test_password@127.0.0.1:3306/orders_test_db
           JWT_SECRET: ci_test_jwt_secret
+          INTERNAL_SERVICE_SECRET: ci_test_internal_secret
         run: npm test
 
       - name: Build Docker image

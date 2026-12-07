@@ -2,11 +2,13 @@ require('dotenv').config();
 
 const app = require('./app');
 const prisma = require('./prisma');
+const { getAllowedOrigins } = require('./config/cors');
 
 const PORT = process.env.PORT || 5001;
 
 async function start() {
   try {
+    getAllowedOrigins();
     await prisma.$connect();
     console.log('Connected to MySQL via Prisma.');
 

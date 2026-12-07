@@ -23,25 +23,47 @@ export async function processPayment(
   orderId: string,
   token: string,
   method: PaymentMethod = 'card'
-): Promise<{ id: string; status: string; transactionRef: string; method: string }> {
-  const { data } = await paymentApi.post('/payments', {
-    order_id: Number(orderId),
-    method,
-  }, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+): Promise<{
+  id: string;
+  status: string;
+  transactionRef: string;
+  method: string;
+  orderStatus: string;
+}> {
+  try {
+    const { data } = await paymentApi.post('/payments', {
+      order_id: Number(orderId),
+      method,
+    }, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
 
-  const payment = data?.payment ?? data?.data ?? data;
-  if (!payment || typeof payment !== 'object') {
-    throw new Error('The Payment Service returned an invalid response.');
+    const payment = data?.payment ?? data?.data ?? data;
+    if (!payment || typeof payment !== 'object') {
+      throw new Error('The Payment Service returned an invalid response.');
+    }
+
+    const status = String(payment.status ?? 'pending');
+    const orderStatus = String(
+      data?.orderStatus ?? (status === 'paid' ? 'confirmed' : 'pending')
+    );
+
+    return {
+      id: String(payment.id ?? ''),
+      status,
+      transactionRef: String(payment.transactionRef ?? ''),
+      method: String(payment.method ?? method),
+      orderStatus,
+    };
+  } catch (err) {
+    if (axios.isAxiosError(err)) {
+      const apiError = err.response?.data?.error;
+      if (typeof apiError === 'string' && apiError.trim()) {
+        throw new Error(apiError);
+      }
+    }
+    throw err;
   }
-
-  return {
-    id: String(payment.id ?? ''),
-    status: String(payment.status ?? 'paid'),
-    transactionRef: String(payment.transactionRef ?? ''),
-    method: String(payment.method ?? method),
-  };
 }
 
 export async function fetchMyPayments(token: string, page = 1, limit = 20): Promise<PaymentRecord[]> {
