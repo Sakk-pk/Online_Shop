@@ -60,6 +60,7 @@ jobs:
       - name: Run automated tests
         env:
           DATABASE_URL: mysql://root:ci_test_password@127.0.0.1:3306/products_test_db
+          INTERNAL_SERVICE_SECRET: ci_test_internal_secret
         run: npm test
 
       - name: Build Docker image

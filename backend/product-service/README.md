@@ -68,6 +68,7 @@ Copy `.env.example` to `.env` in `backend/product-service/` for local developmen
 | `PORT` | HTTP port the Express server listens on | `5001` |
 | `DATABASE_URL` | MySQL connection string used by Prisma | `mysql://root:change_me@localhost:3307/products_db` |
 | `TEST_DATABASE_URL` | Optional separate MySQL URL for Jest tests | `mysql://root:change_me@localhost:3307/products_test_db` |
+| `CORS_ALLOWED_ORIGINS` | Comma-separated allowed browser origins (missing/blank fails closed; wildcards rejected at startup). Use `https://<your-azure-frontend-domain>` in production. | `http://localhost:5173,http://127.0.0.1:5173` |
 
 At the repository root, `.env` provides `MYSQL_ROOT_PASSWORD` for Docker Compose.
 
@@ -225,6 +226,12 @@ Filters products by category.
   "count": 3
 }
 ```
+
+### `POST /api/products/internal/stock/decrement` *(Internal Services Only)*
+Requires `x-internal-service-secret` matching `INTERNAL_SERVICE_SECRET`. Atomically validates and decrements `stockQuantity` for all items in an order (`409` if insufficient stock) with per-order idempotency (`stock_deductions`). Supports re-deducting after a restored deduction (`restored -> deducted`).
+
+### `POST /api/products/internal/stock/restore` *(Internal Services Only)*
+Requires `x-internal-service-secret` matching `INTERNAL_SERVICE_SECRET`. Idempotently restores previously deducted stock for `orderId` (`deducted -> restored`).
 
 ---
 

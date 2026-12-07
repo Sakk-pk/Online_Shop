@@ -25,13 +25,23 @@ export function orderPayload(items: CartEntry[]) {
   return { items: items.map(({ product, quantity }) => ({ product_id: product.id, quantity, price: product.price })), total_amount: cartTotal(items) };
 }
 export async function placeOrder(items: CartEntry[], token: string): Promise<{ id: string | null; status: string }> {
-  const { data } = await orderApi.post('/orders', orderPayload(items), {
-    headers: { Authorization: `Bearer ${token}` },
-  });
-  if (!data || typeof data !== 'object') throw new Error('The Order Service returned an invalid confirmation. Your bag has been kept.');
-  const order = data.order ?? data.data ?? data;
-  if (!order || typeof order !== 'object' || data.success === false) throw new Error('The order was not confirmed. Your bag has been kept.');
-  return { id: order.id != null || order.order_id != null ? String(order.id ?? order.order_id) : null, status: String(order.status ?? order.order_status ?? 'Confirmed') };
+  try {
+    const { data } = await orderApi.post('/orders', orderPayload(items), {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!data || typeof data !== 'object') throw new Error('The Order Service returned an invalid confirmation. Your bag has been kept.');
+    const order = data.order ?? data.data ?? data;
+    if (!order || typeof order !== 'object' || data.success === false) throw new Error('The order was not confirmed. Your bag has been kept.');
+    return { id: order.id != null || order.order_id != null ? String(order.id ?? order.order_id) : null, status: String(order.status ?? order.order_status ?? 'Confirmed') };
+  } catch (err) {
+    if (axios.isAxiosError(err)) {
+      const apiError = err.response?.data?.error;
+      if (typeof apiError === 'string' && apiError.trim()) {
+        throw new Error(apiError);
+      }
+    }
+    throw err;
+  }
 }
 
 export async function fetchMyOrders(token: string, page = 1, limit = 20): Promise<OrderHistoryRecord[]> {

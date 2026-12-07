@@ -23,6 +23,8 @@ services:
     environment:
       PORT: 5001
       DATABASE_URL: mysql://root:${MYSQL_ROOT_PASSWORD}@product-db:3306/products_db
+      INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:-}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
     ports:
       - "5001:5001"
     depends_on:
@@ -60,6 +62,8 @@ services:
       DATABASE_URL: mysql://root:${MYSQL_ROOT_PASSWORD}@order-db:3306/orders_db
       PRODUCT_SERVICE_URL: http://product-service:5001
       JWT_SECRET: ${JWT_SECRET}
+      INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:-}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
     ports:
       - "5002:5002"
     depends_on:
@@ -99,6 +103,8 @@ services:
       DATABASE_URL: mysql://root:${MYSQL_ROOT_PASSWORD}@payment-db:3306/payments_db
       ORDER_SERVICE_URL: http://order-service:5002
       JWT_SECRET: ${JWT_SECRET}
+      INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:-}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
     ports:
       - "5003:5003"
     depends_on:
@@ -137,6 +143,7 @@ services:
       PORT: 5004
       DATABASE_URL: mysql://root:${MYSQL_ROOT_PASSWORD}@user-db:3306/users_db
       JWT_SECRET: ${JWT_SECRET}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173}
     ports:
       - "5004:5004"
     depends_on:
