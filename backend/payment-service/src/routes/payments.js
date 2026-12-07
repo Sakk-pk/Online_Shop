@@ -74,7 +74,7 @@ function parsePositiveInt(value, defaultValue) {
 }
 
 // GET /api/payments?page=1&limit=20
-router.get('/', async (req, res, next) => {
+router.get('/', authenticateToken, async (req, res, next) => {
   try {
     const page = parsePositiveInt(req.query.page, 1);
     const limit = parsePositiveInt(req.query.limit, 20);
@@ -86,15 +86,17 @@ router.get('/', async (req, res, next) => {
       });
     }
 
+    const userId = Number(req.user.userId);
     const skip = (page - 1) * limit;
 
     const [payments, total] = await Promise.all([
       prisma.payment.findMany({
+        where: { userId },
         skip,
         take: limit,
         orderBy: { createdAt: 'desc' },
       }),
-      prisma.payment.count(),
+      prisma.payment.count({ where: { userId } }),
     ]);
 
     res.json({
@@ -113,7 +115,7 @@ router.get('/', async (req, res, next) => {
 
 // GET /api/payments/order/:orderId
 // Registered before /:id so "order" is not treated as a payment ID.
-router.get('/order/:orderId', async (req, res, next) => {
+router.get('/order/:orderId', authenticateToken, async (req, res, next) => {
   try {
     const orderId = Number(req.params.orderId);
     if (!Number.isInteger(orderId) || orderId < 1) {
@@ -122,8 +124,9 @@ router.get('/order/:orderId', async (req, res, next) => {
         .json({ error: 'Order ID must be a positive integer.' });
     }
 
+    const userId = Number(req.user.userId);
     const payments = await prisma.payment.findMany({
-      where: { orderId },
+      where: { orderId, userId },
       orderBy: { createdAt: 'desc' },
     });
 
@@ -138,7 +141,7 @@ router.get('/order/:orderId', async (req, res, next) => {
 });
 
 // GET /api/payments/:id
-router.get('/:id', async (req, res, next) => {
+router.get('/:id', authenticateToken, async (req, res, next) => {
   try {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id < 1) {
@@ -153,6 +156,12 @@ router.get('/:id', async (req, res, next) => {
 
     if (!payment) {
       return res.status(404).json({ error: 'Payment not found.' });
+    }
+
+    if (Number(payment.userId) !== Number(req.user.userId)) {
+      return res
+        .status(403)
+        .json({ error: 'You are not authorized to access this payment.' });
     }
 
     res.json({ payment: formatPayment(payment) });
@@ -182,7 +191,7 @@ router.post('/', authenticateToken, async (req, res, next) => {
       });
     }
 
-    const order = await getOrderById(orderId);
+    const order = await getOrderById(orderId, req.headers.authorization);
     const userId = Number(req.user.userId);
 
     if (Number(order.userId) !== userId) {
