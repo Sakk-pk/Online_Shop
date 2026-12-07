@@ -9,18 +9,20 @@ if (!process.env.DATABASE_URL || !process.env.DATABASE_URL.includes('test')) {
     process.env.TEST_DATABASE_URL ||
     'mysql://root:DevPass2024@localhost:3308/orders_test_db';
 }
+process.env.JWT_SECRET = process.env.JWT_SECRET || 'TestJwtSecret2024';
 
 jest.mock('../src/clients/productClient', () => ({
   getProductById: jest.fn(),
 }));
 
 const { getProductById } = require('../src/clients/productClient');
+const { getJwtSecret } = require('../src/middleware/auth');
 const app = require('../src/app');
 const prisma = require('../src/prisma');
 
 const authToken = jwt.sign(
   { userId: 101, email: 'orders-test@example.com' },
-  process.env.JWT_SECRET || 'DevJwtSecret2024',
+  process.env.JWT_SECRET,
   { expiresIn: '24h' }
 );
 
@@ -144,8 +146,15 @@ describe('Order Service API & Database', () => {
   });
 
   describe('GET /api/orders & GET /api/orders/:id', () => {
-    it('retrieves paginated orders', async () => {
-      const res = await request(app).get('/api/orders?page=1&limit=10');
+    it('returns 401 when listing orders without authentication', async () => {
+      const res = await request(app).get('/api/orders');
+      expect(res.status).toBe(401);
+    });
+
+    it('retrieves paginated orders for the authenticated user', async () => {
+      const res = await request(app)
+        .get('/api/orders?page=1&limit=10')
+        .set('Authorization', `Bearer ${authToken}`);
 
       expect(res.status).toBe(200);
       expect(Array.isArray(res.body.orders)).toBe(true);
@@ -154,24 +163,50 @@ describe('Order Service API & Database', () => {
     });
 
     it('returns 400 for invalid pagination parameters', async () => {
-      const res = await request(app).get('/api/orders?page=0');
+      const res = await request(app)
+        .get('/api/orders?page=0')
+        .set('Authorization', `Bearer ${authToken}`);
 
       expect(res.status).toBe(400);
       expect(res.body).toHaveProperty('error');
     });
 
-    it('retrieves a single order by ID', async () => {
-      const listRes = await request(app).get('/api/orders');
+    it('retrieves a single order by ID for the owner', async () => {
+      const listRes = await request(app)
+        .get('/api/orders')
+        .set('Authorization', `Bearer ${authToken}`);
       const orderId = listRes.body.orders[0].id;
 
-      const res = await request(app).get(`/api/orders/${orderId}`);
+      const res = await request(app)
+        .get(`/api/orders/${orderId}`)
+        .set('Authorization', `Bearer ${authToken}`);
 
       expect(res.status).toBe(200);
       expect(res.body.order.id).toBe(orderId);
     });
 
+    it('returns 403 when another user tries to access an order by ID', async () => {
+      const listRes = await request(app)
+        .get('/api/orders')
+        .set('Authorization', `Bearer ${authToken}`);
+      const orderId = listRes.body.orders[0].id;
+      const otherToken = jwt.sign(
+        { userId: 999, email: 'other@example.com' },
+        process.env.JWT_SECRET,
+        { expiresIn: '1h' }
+      );
+
+      const res = await request(app)
+        .get(`/api/orders/${orderId}`)
+        .set('Authorization', `Bearer ${otherToken}`);
+
+      expect(res.status).toBe(403);
+    });
+
     it('returns 404 when order is not found', async () => {
-      const res = await request(app).get('/api/orders/999999');
+      const res = await request(app)
+        .get('/api/orders/999999')
+        .set('Authorization', `Bearer ${authToken}`);
 
       expect(res.status).toBe(404);
       expect(res.body).toEqual({ error: 'Order not found.' });
@@ -180,11 +215,14 @@ describe('Order Service API & Database', () => {
 
   describe('PATCH /api/orders/:id/status', () => {
     it('updates an order status', async () => {
-      const listRes = await request(app).get('/api/orders');
+      const listRes = await request(app)
+        .get('/api/orders')
+        .set('Authorization', `Bearer ${authToken}`);
       const orderId = listRes.body.orders[0].id;
 
       const res = await request(app)
         .patch(`/api/orders/${orderId}/status`)
+        .set('Authorization', `Bearer ${authToken}`)
         .send({ status: 'shipped' });
 
       expect(res.status).toBe(200);
@@ -192,15 +230,27 @@ describe('Order Service API & Database', () => {
     });
 
     it('returns 400 for invalid status value', async () => {
-      const listRes = await request(app).get('/api/orders');
+      const listRes = await request(app)
+        .get('/api/orders')
+        .set('Authorization', `Bearer ${authToken}`);
       const orderId = listRes.body.orders[0].id;
 
       const res = await request(app)
         .patch(`/api/orders/${orderId}/status`)
+        .set('Authorization', `Bearer ${authToken}`)
         .send({ status: 'unknown_status' });
 
       expect(res.status).toBe(400);
       expect(res.body).toHaveProperty('error');
+    });
+  });
+
+  describe('JWT configuration', () => {
+    it('throws when JWT_SECRET is not configured', () => {
+      const original = process.env.JWT_SECRET;
+      delete process.env.JWT_SECRET;
+      expect(() => getJwtSecret()).toThrow('JWT_SECRET');
+      process.env.JWT_SECRET = original;
     });
   });
 });

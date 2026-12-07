@@ -84,7 +84,7 @@ function parsePositiveInt(value, defaultValue) {
 }
 
 // GET /api/orders?page=1&limit=20
-router.get('/', async (req, res, next) => {
+router.get('/', authenticateToken, async (req, res, next) => {
   try {
     const page = parsePositiveInt(req.query.page, 1);
     const limit = parsePositiveInt(req.query.limit, 20);
@@ -96,16 +96,18 @@ router.get('/', async (req, res, next) => {
       });
     }
 
+    const userId = Number(req.user.userId);
     const skip = (page - 1) * limit;
 
     const [orders, total] = await Promise.all([
       prisma.order.findMany({
+        where: { userId },
         skip,
         take: limit,
         include: { items: true },
         orderBy: { createdAt: 'desc' },
       }),
-      prisma.order.count(),
+      prisma.order.count({ where: { userId } }),
     ]);
 
     res.json({
@@ -123,7 +125,7 @@ router.get('/', async (req, res, next) => {
 });
 
 // GET /api/orders/:id
-router.get('/:id', async (req, res, next) => {
+router.get('/:id', authenticateToken, async (req, res, next) => {
   try {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id < 1) {
@@ -139,6 +141,12 @@ router.get('/:id', async (req, res, next) => {
 
     if (!order) {
       return res.status(404).json({ error: 'Order not found.' });
+    }
+
+    if (Number(order.userId) !== Number(req.user.userId)) {
+      return res
+        .status(403)
+        .json({ error: 'You are not authorized to access this order.' });
     }
 
     res.json({ order: formatOrder(order) });
@@ -228,7 +236,7 @@ router.post('/', authenticateToken, async (req, res, next) => {
 });
 
 // PATCH /api/orders/:id/status
-router.patch('/:id/status', async (req, res, next) => {
+router.patch('/:id/status', authenticateToken, async (req, res, next) => {
   try {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id < 1) {
@@ -247,6 +255,12 @@ router.patch('/:id/status', async (req, res, next) => {
     const existing = await prisma.order.findUnique({ where: { id } });
     if (!existing) {
       return res.status(404).json({ error: 'Order not found.' });
+    }
+
+    if (Number(existing.userId) !== Number(req.user.userId)) {
+      return res
+        .status(403)
+        .json({ error: 'You are not authorized to update this order.' });
     }
 
     const updated = await prisma.order.update({

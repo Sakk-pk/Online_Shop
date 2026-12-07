@@ -2,11 +2,13 @@ require('dotenv').config();
 
 const app = require('./app');
 const prisma = require('./prisma');
+const { getJwtSecret } = require('./middleware/auth');
 
 const PORT = process.env.PORT || 5004;
 
 async function start() {
   try {
+    getJwtSecret();
     await prisma.$connect();
     console.log('Connected to MySQL via Prisma.');
 

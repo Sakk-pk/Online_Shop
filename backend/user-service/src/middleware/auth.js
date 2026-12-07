@@ -1,7 +1,11 @@
 const jwt = require('jsonwebtoken');
 
 function getJwtSecret() {
-  return process.env.JWT_SECRET || 'DevJwtSecret2024';
+  const secret = process.env.JWT_SECRET;
+  if (!secret || !secret.trim()) {
+    throw new Error('JWT_SECRET environment variable is required.');
+  }
+  return secret;
 }
 
 function authenticateToken(req, res, next) {

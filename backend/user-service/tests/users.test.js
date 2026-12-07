@@ -10,6 +10,7 @@ if (!process.env.DATABASE_URL || !process.env.DATABASE_URL.includes('test')) {
 }
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'TestJwtSecret2024';
 
+const { getJwtSecret } = require('../src/middleware/auth');
 const app = require('../src/app');
 const prisma = require('../src/prisma');
 
@@ -148,6 +149,15 @@ describe('User Service API & Database', () => {
 
       expect(res.status).toBe(404);
       expect(res.body).toEqual({ error: 'User not found.' });
+    });
+  });
+
+  describe('JWT configuration', () => {
+    it('throws when JWT_SECRET is not configured', () => {
+      const original = process.env.JWT_SECRET;
+      delete process.env.JWT_SECRET;
+      expect(() => getJwtSecret()).toThrow('JWT_SECRET');
+      process.env.JWT_SECRET = original;
     });
   });
 });
